@@ -1,0 +1,32 @@
+# Self-hosted Evolution API (WhatsApp gateway) on the Admin PC.
+#
+#   docker compose up -d
+#
+# Then create/connect the WhatsApp instance:
+#   curl -X POST http://localhost:8080/instance/create \
+#     -H "apikey: change-me-strong-key" -H "Content-Type: application/json" \
+#     -d '{"instanceName": "clinic", "qrcode": true, "integration": "WHATSAPP-BAILEYS"}'
+# Scan the QR code from the response (or the manager UI at /manager) with the
+# clinic's WhatsApp phone.
+#
+# Match these values in the app environment:
+#   EVOLUTION_API_URL=http://localhost:8080
+#   EVOLUTION_API_KEY=change-me-strong-key
+#   EVOLUTION_INSTANCE=clinic
+services:
+  evolution-api:
+    image: atendai/evolution-api:v2.2.0
+    container_name: clinic-evolution
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - AUTHENTICATION_API_KEY=change-me-strong-key
+      - DATABASE_ENABLED=false
+      - CACHE_REDIS_ENABLED=false
+      - LOG_LEVEL=ERROR
+    volumes:
+      - evolution_instances:/evolution/instances
+
+volumes:
+  evolution_instances:

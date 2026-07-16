@@ -1,0 +1,16 @@
+# Beauty Clinic ERP — backend dependencies (Python 3.14 compatible)
+Django==5.2.7
+djangorestframework==3.16.1
+djangorestframework-simplejwt==5.5.1
+django-cors-headers==4.9.0
+psycopg[binary]==3.2.10
+httpx==0.28.1
+whitenoise==6.11.0
+waitress==3.0.2
+
+# Dev / test
+pytest==8.4.2
+pytest-django==4.11.1
+
+# Packaging (optional, only needed to build the .exe)
+pyinstaller==6.17.0
