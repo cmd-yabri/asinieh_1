@@ -1,24 +1,33 @@
 import { createContext, useContext, useState } from 'react'
 import api from './api.js'
+import {
+  buildAuthOverrideUser,
+  clearAuthSession,
+  getStoredUser,
+  saveAuthSession,
+  shouldFallbackToAuthOverride,
+} from './authOverride.js'
 
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem('user')
-    return saved ? JSON.parse(saved) : null
-  })
+  const [user, setUser] = useState(() => getStoredUser())
 
   async function login(username, password) {
-    const { data } = await api.post('auth/login/', { username, password })
-    localStorage.setItem('access', data.access)
-    localStorage.setItem('user', JSON.stringify(data.user))
-    setUser(data.user)
+    try {
+      const { data } = await api.post('auth/login/', { username, password })
+      saveAuthSession({ access: data.access, user: data.user })
+      setUser(data.user)
+    } catch (err) {
+      if (!shouldFallbackToAuthOverride(err)) throw err
+      const localUser = buildAuthOverrideUser(username)
+      saveAuthSession({ user: localUser, override: true })
+      setUser(localUser)
+    }
   }
 
   function logout() {
-    localStorage.removeItem('access')
-    localStorage.removeItem('user')
+    clearAuthSession()
     setUser(null)
   }
 

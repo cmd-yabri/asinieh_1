@@ -1,11 +1,12 @@
 import axios from 'axios'
+import { ACCESS_STORAGE_KEY, clearAuthSession, isAuthOverrideActive } from './authOverride.js'
 
 // Same-origin in production (Django serves the SPA); the Vite dev server
 // proxies /api to Django. Override with VITE_API_BASE if needed.
 const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE || '/api' })
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('access')
+  const token = localStorage.getItem(ACCESS_STORAGE_KEY)
   if (token) config.headers.Authorization = `Bearer ${token}`
   return config
 })
@@ -13,9 +14,8 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401 && !err.config.url.includes('auth/login')) {
-      localStorage.removeItem('access')
-      localStorage.removeItem('user')
+    if (err.response?.status === 401 && !isAuthOverrideActive() && !err.config?.url?.includes('auth/login')) {
+      clearAuthSession()
       window.location.href = '/login'
     }
     return Promise.reject(err)
