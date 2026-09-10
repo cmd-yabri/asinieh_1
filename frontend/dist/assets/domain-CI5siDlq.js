@@ -1,0 +1,1 @@
+const O=["VIALS","ML","UNITS","PIECES"],T=["RENT","UTILITIES","SALARY","MATERIALS","DOCTOR_PAYOUT","OTHER"],A=T.filter(E=>E!=="DOCTOR_PAYOUT");export{T as E,O as I,A as M};

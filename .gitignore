@@ -1,0 +1,39 @@
+# --- Secrets and patient data: must never reach GitHub -----------------
+# The WhatsApp gateway's login keys. Anyone holding these files can send
+# messages as the clinic's number without scanning a QR code.
+backend/whatsapp-session/
+whatsapp-service/auth_info*/
+
+# Clinic databases and their backups: patient records, phone numbers,
+# medical notes and password hashes.
+*.sqlite3
+*.sqlite3.gz
+*.sqlite3-journal
+*.old-backup
+backups/
+
+.env
+.env.*
+!.env.example
+
+# --- Generated output ---------------------------------------------------
+# PyInstaller build (backend/dist holds a >100 MB exe, which GitHub rejects).
+backend/build/
+backend/dist/
+backend/staticfiles/
+deployment/**/Output/
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+node_modules/
+
+# frontend/dist is kept: Django serves the SPA straight from it, so a fresh
+# clone runs with `python manage.py runserver` and no Node toolchain.
+
+# --- Editor / OS --------------------------------------------------------
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

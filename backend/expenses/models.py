@@ -7,6 +7,7 @@ class Expense(models.Model):
         UTILITIES = "UTILITIES", "Utilities"
         SALARY = "SALARY", "Salary"
         MATERIALS = "MATERIALS", "Material Purchases"
+        DOCTOR_PAYOUT = "DOCTOR_PAYOUT", "Doctor Payout"
         OTHER = "OTHER", "Others"
 
     category = models.CharField(max_length=20, choices=Category.choices, default=Category.OTHER)

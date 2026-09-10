@@ -1,32 +1,54 @@
 # Self-hosted Evolution API (WhatsApp gateway) on the Admin PC.
+# Image: evoapicloud/evolution-api (the atendai/evolution-api namespace was
+# discontinued). v2.3+ requires a real database, so this brings up a small
+# Postgres container alongside it.
 #
 #   docker compose up -d
 #
 # Then create/connect the WhatsApp instance:
 #   curl -X POST http://localhost:8080/instance/create \
-#     -H "apikey: change-me-strong-key" -H "Content-Type: application/json" \
+#     -H "apikey: <your-evolution-api-key>" -H "Content-Type: application/json" \
 #     -d '{"instanceName": "clinic", "qrcode": true, "integration": "WHATSAPP-BAILEYS"}'
 # Scan the QR code from the response (or the manager UI at /manager) with the
 # clinic's WhatsApp phone.
 #
 # Match these values in the app environment:
 #   EVOLUTION_API_URL=http://localhost:8080
-#   EVOLUTION_API_KEY=change-me-strong-key
+#   EVOLUTION_API_KEY=<your-evolution-api-key>
 #   EVOLUTION_INSTANCE=clinic
 services:
+  evolution-db:
+    image: postgres:16-alpine
+    container_name: clinic-evolution-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=evolution
+      - POSTGRES_PASSWORD=evolution
+      - POSTGRES_DB=evolution
+    volumes:
+      - evolution_db:/var/lib/postgresql/data
+
   evolution-api:
-    image: atendai/evolution-api:v2.2.0
+    image: evoapicloud/evolution-api:v2.3.7
     container_name: clinic-evolution
     restart: unless-stopped
+    depends_on:
+      - evolution-db
     ports:
       - "8080:8080"
     environment:
-      - AUTHENTICATION_API_KEY=change-me-strong-key
-      - DATABASE_ENABLED=false
+      # Supply via the environment or a .env file beside this compose file.
+      - AUTHENTICATION_API_KEY=${EVOLUTION_API_KEY:?set EVOLUTION_API_KEY}
+      - DATABASE_PROVIDER=postgresql
+      - DATABASE_CONNECTION_URI=postgresql://evolution:evolution@evolution-db:5432/evolution?schema=public
       - CACHE_REDIS_ENABLED=false
+      - CACHE_LOCAL_ENABLED=true
+      - DATABASE_SAVE_DATA_CHATS=false
+      - DATABASE_SAVE_DATA_HISTORIC=false
       - LOG_LEVEL=ERROR
     volumes:
       - evolution_instances:/evolution/instances
 
 volumes:
   evolution_instances:
+  evolution_db:

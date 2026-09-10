@@ -28,6 +28,28 @@ class PatientSerializer(serializers.ModelSerializer):
         return value.strip()
 
     def validate_phone(self, value):
-        if not value.strip():
+        """Reject numbers WhatsApp could never reach.
+
+        Validated here, at the desk, rather than only when a message is
+        sent: a number that cannot be dialled internationally fails
+        silently hours later as an undelivered reminder, and by then the
+        patient has left and nobody knows which record is wrong. The
+        receptionist is the only person who can actually fix it, so the
+        error belongs in front of them while they still have the patient.
+
+        The stored text is left as typed — normalisation to WhatsApp's
+        bare-digits form happens on the way out (notifications/phone.py),
+        so records keep the familiar `+963…` shape staff recognise.
+        """
+        from notifications.phone import InvalidPhoneNumber, normalise
+
+        value = value.strip()
+        if not value:
             raise serializers.ValidationError("Phone number is required.")
-        return value.strip()
+
+        try:
+            normalise(value)
+        except InvalidPhoneNumber as exc:
+            raise serializers.ValidationError(str(exc))
+
+        return value

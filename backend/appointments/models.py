@@ -16,9 +16,16 @@ class Appointment(models.Model):
     service = models.ForeignKey(
         Service, null=True, blank=True, on_delete=models.SET_NULL, related_name="appointments"
     )
+    # The treatment case this appointment belongs to (optional).
+    case = models.ForeignKey(
+        "cases.Case", null=True, blank=True, on_delete=models.SET_NULL, related_name="appointments"
+    )
     scheduled_at = models.DateTimeField()
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.SCHEDULED)
     notes = models.TextField(blank=True, default="")
+    # Set the moment an automatic reminder was attempted, so the poller never
+    # sends the same reminder twice.
+    reminder_sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

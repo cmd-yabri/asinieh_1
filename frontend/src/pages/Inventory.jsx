@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Boxes, Pencil, ShieldAlert } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { AlertTriangle, Boxes, Pencil, Search, ShieldAlert } from 'lucide-react'
 import api, { errorText } from '../api.js'
 import FormField from '@/components/form-field.jsx'
 import PageHeader from '@/components/page-header.jsx'
@@ -72,11 +73,14 @@ function SummaryCard({ label, value, note }) {
 }
 
 export default function Inventory() {
+  const { t } = useTranslation()
   const [items, setItems] = useState([])
   const [form, setForm] = useState(empty)
   const [editingId, setEditingId] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
+  const [onlyLow, setOnlyLow] = useState(false)
 
   function load() {
     setLoading(true)
@@ -116,6 +120,13 @@ export default function Inventory() {
   }
 
   const lowStockItems = useMemo(() => items.filter((item) => item.is_low_stock), [items])
+  const visibleItems = useMemo(
+    () =>
+      items.filter(
+        (item) => item.name.toLowerCase().includes(search.toLowerCase()) && (!onlyLow || item.is_low_stock),
+      ),
+    [items, search, onlyLow],
+  )
 
   if (loading && !items.length) {
     return <InventorySkeleton />
@@ -123,56 +134,50 @@ export default function Inventory() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Inventory"
-        title="Treatment inventory"
-        description="Track stock, thresholds, and per-unit material costs without losing the separate USD and SYP ledgers."
-      />
+      <PageHeader eyebrow={t('inventory.eyebrow')} title={t('inventory.title')} description={t('inventory.description')} />
 
       {error ? (
         <Alert variant="destructive">
-          <AlertTitle>Inventory issue</AlertTitle>
+          <AlertTitle>{t('inventory.issue')}</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
 
       <div className="grid gap-4 md:grid-cols-3">
-        <SummaryCard label="Tracked items" value={items.length} note="All materials the clinic can consume during services." />
+        <SummaryCard label={t('inventory.trackedItems')} value={items.length} note={t('inventory.trackedItemsNote')} />
         <SummaryCard
-          label="Low-stock items"
+          label={t('inventory.lowStockItems')}
           value={lowStockItems.length}
-          note={lowStockItems.length ? 'These items may block service completion soon.' : 'Nothing is below the warning threshold.'}
+          note={lowStockItems.length ? t('inventory.lowStockNoteWarn') : t('inventory.lowStockNoteOk')}
         />
         <SummaryCard
-          label="Threshold discipline"
+          label={t('inventory.thresholdDiscipline')}
           value={`${items.filter((item) => Number(item.minimum_threshold) > 0).length}/${items.length || 0}`}
-          note="Items with a meaningful warning threshold configured."
+          note={t('inventory.thresholdDisciplineNote')}
         />
       </div>
 
       {lowStockItems.length ? (
         <Alert variant="warning">
-          <AlertTitle>Inventory-linked service warning</AlertTitle>
-          <AlertDescription>
-            {lowStockItems.length} item(s) are below threshold. Checkout still computes commission from profit, so material cost accuracy remains important.
-          </AlertDescription>
+          <AlertTitle>{t('inventory.serviceWarningTitle')}</AlertTitle>
+          <AlertDescription>{t('inventory.serviceWarningDesc', { count: lowStockItems.length })}</AlertDescription>
         </Alert>
       ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[0.9fr,1.1fr]">
         <Card>
           <CardHeader>
-            <CardTitle>{editingId ? 'Edit inventory item' : 'Add inventory item'}</CardTitle>
-            <CardDescription>Set the stock quantity, unit, warning threshold, and both ledgers for material cost.</CardDescription>
+            <CardTitle>{editingId ? t('inventory.editItem') : t('inventory.addItem')}</CardTitle>
+            <CardDescription>{t('inventory.formDesc')}</CardDescription>
           </CardHeader>
           <CardContent>
             <form className="space-y-4" onSubmit={submit}>
-              <FormField label="Item name" required>
+              <FormField label={t('inventory.itemName')} required>
                 <Input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required />
               </FormField>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Stock quantity">
+                <FormField label={t('inventory.stockQuantity')}>
                   <Input
                     type="number"
                     step="0.01"
@@ -181,7 +186,7 @@ export default function Inventory() {
                   />
                 </FormField>
 
-                <FormField label="Unit">
+                <FormField label={t('inventory.unit')}>
                   <Select value={form.unit} onValueChange={(value) => setForm({ ...form, unit: value })}>
                     <SelectTrigger>
                       <SelectValue />
@@ -189,7 +194,7 @@ export default function Inventory() {
                     <SelectContent>
                       {INVENTORY_UNITS.map((unit) => (
                         <SelectItem key={unit} value={unit}>
-                          {unit.toLowerCase()}
+                          {t(`domain.inventoryUnits.${unit}`)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -198,7 +203,7 @@ export default function Inventory() {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Cost price USD">
+                <FormField label={t('inventory.costPriceUsd')}>
                   <Input
                     type="number"
                     step="0.01"
@@ -206,7 +211,7 @@ export default function Inventory() {
                     onChange={(event) => setForm({ ...form, cost_price_usd: event.target.value })}
                   />
                 </FormField>
-                <FormField label="Cost price SYP">
+                <FormField label={t('inventory.costPriceSyp')}>
                   <Input
                     type="number"
                     step="0.01"
@@ -216,7 +221,7 @@ export default function Inventory() {
                 </FormField>
               </div>
 
-              <FormField label="Minimum warning threshold" hint="A non-zero threshold surfaces low-stock alerts on the dashboard and checkout flows.">
+              <FormField label={t('inventory.minThreshold')} hint={t('inventory.minThresholdHint')}>
                 <Input
                   type="number"
                   step="0.01"
@@ -226,10 +231,10 @@ export default function Inventory() {
               </FormField>
 
               <div className="flex flex-wrap gap-3">
-                <Button type="submit">{editingId ? 'Save inventory item' : 'Add inventory item'}</Button>
+                <Button type="submit">{editingId ? t('inventory.saveItem') : t('inventory.addItem')}</Button>
                 {editingId ? (
                   <Button type="button" variant="outline" onClick={resetForm}>
-                    Cancel edit
+                    {t('inventory.cancelEdit')}
                   </Button>
                 ) : null}
               </div>
@@ -238,31 +243,41 @@ export default function Inventory() {
         </Card>
 
         <Card>
-          <CardHeader>
-            <CardTitle>Stock table</CardTitle>
-            <CardDescription>Low-stock rows are highlighted so the desk can catch service risk before checkout.</CardDescription>
+          <CardHeader className="gap-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle>{t('inventory.stockTable')}</CardTitle>
+                <CardDescription>{t('inventory.stockTableDesc')}</CardDescription>
+              </div>
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <div className="relative min-w-[200px]">
+                  <Search className="pointer-events-none absolute start-3 top-3.5 h-4 w-4 text-muted-foreground" />
+                  <Input className="ps-9" placeholder={t('inventory.searchItem')} value={search} onChange={(e) => setSearch(e.target.value)} />
+                </div>
+                <Button variant={onlyLow ? 'default' : 'outline'} onClick={() => setOnlyLow((v) => !v)}>
+                  <AlertTriangle className="h-4 w-4" />
+                  {t('inventory.lowStockOnly')}
+                </Button>
+              </div>
+            </div>
           </CardHeader>
           <CardContent>
-            {!items.length ? (
-              <EmptyState
-                icon={Boxes}
-                title="No inventory items yet"
-                description="Add the clinic’s injectable, laser, and consumable stock items to start tracking thresholds."
-              />
+            {!visibleItems.length ? (
+              <EmptyState icon={Boxes} title={t('inventory.noItems')} description={t('inventory.noItemsDesc')} />
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Item</TableHead>
-                    <TableHead>Stock</TableHead>
-                    <TableHead>USD cost</TableHead>
-                    <TableHead>SYP cost</TableHead>
-                    <TableHead>Threshold</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead>{t('inventory.colItem')}</TableHead>
+                    <TableHead>{t('inventory.colStock')}</TableHead>
+                    <TableHead>{t('inventory.colUsdCost')}</TableHead>
+                    <TableHead>{t('inventory.colSypCost')}</TableHead>
+                    <TableHead>{t('inventory.colThreshold')}</TableHead>
+                    <TableHead className="text-end">{t('common.actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {items.map((item) => (
+                  {visibleItems.map((item) => (
                     <TableRow key={item.id} className={item.is_low_stock ? 'bg-warning-soft/70' : ''}>
                       <TableCell>
                         <div className="flex items-center gap-3">
@@ -273,19 +288,21 @@ export default function Inventory() {
                                   <ShieldAlert className="h-4 w-4" />
                                 </button>
                               </TooltipTrigger>
-                              <TooltipContent>Below warning threshold</TooltipContent>
+                              <TooltipContent>{t('inventory.belowThreshold')}</TooltipContent>
                             </Tooltip>
                           ) : null}
                           <div>
                             <p className="font-semibold text-foreground">{item.name}</p>
-                            <p className="text-xs text-muted-foreground">Tracked in {item.unit.toLowerCase()}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {t('inventory.trackedIn', { unit: t(`domain.inventoryUnits.${item.unit}`, item.unit.toLowerCase()) })}
+                            </p>
                           </div>
                         </div>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <span className="font-semibold">{formatNumber(item.stock_quantity)}</span>
-                          <Badge variant="outline">{item.unit.toLowerCase()}</Badge>
+                          <Badge variant="outline">{t(`domain.inventoryUnits.${item.unit}`, item.unit.toLowerCase())}</Badge>
                         </div>
                       </TableCell>
                       <TableCell>{formatUSD(item.cost_price_usd)}</TableCell>
@@ -297,10 +314,10 @@ export default function Inventory() {
                             {formatNumber(item.minimum_threshold)}
                           </span>
                         ) : (
-                          <span className="text-muted-foreground">Not set</span>
+                          <span className="text-muted-foreground">{t('inventory.notSet')}</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-end">
                         <Button
                           variant="ghost"
                           size="sm"
@@ -317,7 +334,7 @@ export default function Inventory() {
                           }}
                         >
                           <Pencil className="h-4 w-4" />
-                          Edit
+                          {t('common.edit')}
                         </Button>
                       </TableCell>
                     </TableRow>

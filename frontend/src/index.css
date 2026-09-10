@@ -43,8 +43,11 @@
 }
 
 @theme inline {
-  --font-sans: 'Manrope', 'Segoe UI', system-ui, sans-serif;
-  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  /* 'Clinic Digits' covers only U+0030-0039 (see assets/fonts.css), so it
+     claims the digits and hands everything else to GE SS. Order matters:
+     it has to come before GE SS to win the digit range. */
+  --font-sans: 'Clinic Digits', 'GE SS', 'Manrope', 'Segoe UI', system-ui, sans-serif;
+  --font-serif: 'Clinic Digits', 'GE SS', 'Cormorant Garamond', Georgia, serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -89,6 +92,13 @@
 
   body {
     @apply min-h-screen bg-background text-foreground antialiased;
+    /* Belt-and-braces against Arabic-Indic digit substitution. This alone
+       did NOT work — fonts may treat "locl" as mandatory and ignore the
+       opt-out — so the actual fix is the 'Clinic Digits' face in
+       assets/fonts.css, which claims U+0030-0039 for a Latin font before
+       GE SS ever sees a digit. Kept because it costs nothing and blocks
+       any other locale-specific substitution. */
+    font-feature-settings: 'locl' 0;
     background-image:
       radial-gradient(circle at top left, rgba(212, 237, 230, 0.85), transparent 26%),
       radial-gradient(circle at top right, rgba(255, 241, 217, 0.55), transparent 20%),

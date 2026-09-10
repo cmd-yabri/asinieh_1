@@ -33,7 +33,9 @@ const DialogContent = React.forwardRef(({ className, children, ...props }, ref) 
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+      {/* Follows the reading direction, so it can't sit on top of the
+          dialog title in Arabic. */}
+      <DialogPrimitive.Close className="absolute end-4 top-4 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>
@@ -44,7 +46,9 @@ const DialogContent = React.forwardRef(({ className, children, ...props }, ref) 
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 function DialogHeader({ className, ...props }) {
-  return <div className={cn('flex flex-col space-y-1.5 text-left', className)} {...props} />
+  // pe-10 reserves the corner the close button sits in, so a long title
+  // wraps instead of running underneath it.
+  return <div className={cn('flex flex-col space-y-1.5 pe-10 text-start', className)} {...props} />
 }
 
 function DialogFooter({ className, ...props }) {

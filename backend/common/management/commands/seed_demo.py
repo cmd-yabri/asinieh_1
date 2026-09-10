@@ -1,14 +1,12 @@
-"""Populate the database with realistic demo data.
+"""Populate the database with realistic demo data for the case-based model.
 
-Creates doctors, patients, inventory, services (with material recipes),
-appointments, expenses, and runs a batch of real checkouts through the
-checkout serializer so invoices, stock deduction, commissions, and VIP
-tiers are all consistent with the business logic.
+Creates doctors, patients, inventory, treatments (cost + selling), cash-box
+opening balances, treatment cases with dated payments, appointments linked to
+cases, doctor payouts (which post as expenses), general expenses, and message
+logs — all through the real serializers so every number reconciles.
 
     python manage.py seed_demo            # add demo data
     python manage.py seed_demo --reset    # wipe demo tables first, then add
-
-Idempotent-ish: use --reset to start clean. Never touches user accounts.
 """
 
 import random
@@ -19,15 +17,18 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from accounts.models import Doctor
+from accounts.models import Doctor, DoctorPayout
+from accounts.payouts import PayDoctorSerializer, doctor_payout_summary
 from appointments.models import Appointment
+from cases.models import Case, CaseItem, CaseMaterial, Payment
+from cases.serializers import AddPaymentSerializer, CaseCreateSerializer
 from expenses.models import Expense
 from inventory.models import InventoryItem
-from invoices.models import Invoice
-from invoices.serializers import CheckoutSerializer
-from notifications.models import WhatsAppLog
+from notifications.models import WhatsAppMessage
+from notifications.phone import normalise as normalise_phone
 from patients.models import Patient
 from services.models import Service, ServiceMaterial
+from treasury.models import CashBox
 
 DOCTORS = [
     ("Dr. Lina Haddad", 40),
@@ -53,26 +54,26 @@ PATIENTS = [
 
 # name, stock, unit, cost_usd, cost_syp, threshold
 INVENTORY = [
-    ("Botox 100u vial", 25, "VIALS", 120, 480000, 5),
-    ("Juvederm Filler 1ml", 30, "ML", 90, 360000, 6),
-    ("Restylane 1ml", 18, "ML", 85, 340000, 6),
-    ("Hyaluronidase", 40, "UNITS", 15, 60000, 8),
-    ("Numbing cream tube", 60, "PIECES", 8, 32000, 10),
-    ("Mesotherapy serum", 4, "ML", 55, 220000, 6),  # intentionally low stock
-    ("Laser tips", 50, "PIECES", 12, 48000, 12),
-    ("Sterile needles", 200, "PIECES", 1, 4000, 40),
+    ("Botox 100u vial", 60, "VIALS", 120, 480000, 8),
+    ("Juvederm Filler 1ml", 50, "ML", 90, 360000, 8),
+    ("Restylane 1ml", 40, "ML", 85, 340000, 8),
+    ("Hyaluronidase", 60, "UNITS", 15, 60000, 10),
+    ("Numbing cream tube", 120, "PIECES", 8, 32000, 15),
+    ("Mesotherapy serum", 30, "ML", 55, 220000, 8),
+    ("Laser tips", 90, "PIECES", 12, 48000, 15),
+    ("Sterile needles", 400, "PIECES", 1, 4000, 60),
 ]
 
-# name, price_usd, price_syp, [(item_name, qty), ...]
+# name, base_cost_usd, base_cost_syp, selling_usd, selling_syp, [(item, qty)]
 SERVICES = [
-    ("Botox 1 Area", 250, 1_000_000, [("Botox 100u vial", 1), ("Numbing cream tube", 1), ("Sterile needles", 2)]),
-    ("Botox 3 Areas", 600, 2_400_000, [("Botox 100u vial", 2), ("Numbing cream tube", 1), ("Sterile needles", 4)]),
-    ("Filler 1ml (Juvederm)", 400, 1_600_000, [("Juvederm Filler 1ml", 1), ("Numbing cream tube", 1), ("Sterile needles", 2)]),
-    ("Filler 1ml (Restylane)", 380, 1_520_000, [("Restylane 1ml", 1), ("Numbing cream tube", 1), ("Sterile needles", 2)]),
-    ("Filler Dissolve", 150, 600_000, [("Hyaluronidase", 2), ("Sterile needles", 1)]),
-    ("Laser Session (Face)", 120, 480_000, [("Laser tips", 1)]),
-    ("Mesotherapy", 200, 800_000, [("Mesotherapy serum", 1), ("Sterile needles", 3)]),
-    ("Consultation", 30, 120_000, []),
+    ("Botox 1 Area", 20, 80000, 250, 1_000_000, [("Botox 100u vial", 1), ("Numbing cream tube", 1), ("Sterile needles", 2)]),
+    ("Botox 3 Areas", 40, 160000, 600, 2_400_000, [("Botox 100u vial", 2), ("Numbing cream tube", 1), ("Sterile needles", 4)]),
+    ("Filler 1ml (Juvederm)", 30, 120000, 400, 1_600_000, [("Juvederm Filler 1ml", 1), ("Numbing cream tube", 1), ("Sterile needles", 2)]),
+    ("Filler 1ml (Restylane)", 30, 120000, 380, 1_520_000, [("Restylane 1ml", 1), ("Numbing cream tube", 1), ("Sterile needles", 2)]),
+    ("Filler Dissolve", 15, 60000, 150, 600_000, [("Hyaluronidase", 2), ("Sterile needles", 1)]),
+    ("Laser Session (Face)", 10, 40000, 120, 480_000, [("Laser tips", 1)]),
+    ("Mesotherapy", 20, 80000, 200, 800_000, [("Mesotherapy serum", 1), ("Sterile needles", 3)]),
+    ("Consultation", 5, 20000, 30, 120_000, []),
 ]
 
 EXPENSE_ROWS = [
@@ -82,63 +83,61 @@ EXPENSE_ROWS = [
     ("MATERIALS", 1200, 4_800_000, "Botox restock order"),
     ("UTILITIES", 60, 240_000, "Internet"),
     ("OTHER", 150, 600_000, "Cleaning supplies"),
-    ("MATERIALS", 700, 2_800_000, "Filler restock"),
 ]
 
 
 class Command(BaseCommand):
-    help = "Populate the database with demo data (doctors, patients, catalog, invoices, etc.)."
+    help = "Populate the database with case-based demo data."
 
     def add_arguments(self, parser):
-        parser.add_argument(
-            "--reset",
-            action="store_true",
-            help="Delete existing demo data (not user accounts) before seeding.",
-        )
+        parser.add_argument("--reset", action="store_true", help="Delete existing demo data first.")
 
     def handle(self, *args, **options):
         random.seed(42)
-
         if options["reset"]:
             self._reset()
 
+        self._cash_boxes()
         doctors = self._doctors()
         patients = self._patients()
         items = self._inventory()
         services = self._services(items)
         self._expenses()
-        self._checkouts(doctors, patients, services)
-        self._appointments(doctors, patients, services)
+        self._cases(doctors, patients, services)
+        self._appointments(doctors, patients)
+        self._payouts(doctors)
         self._whatsapp_logs(patients)
 
         self.stdout.write(self.style.SUCCESS("\nDemo data seeded:"))
-        for model in (Doctor, Patient, InventoryItem, Service, Invoice, Appointment, Expense, WhatsAppLog):
+        for model in (Doctor, Patient, InventoryItem, Service, Case, Payment, Appointment, Expense, DoctorPayout, WhatsAppMessage):
             self.stdout.write(f"  {model.__name__:15} {model.objects.count()}")
 
     # --- steps ----------------------------------------------------------
 
     def _reset(self):
-        for model in (WhatsAppLog, Appointment, Invoice, Expense, ServiceMaterial, Service, InventoryItem, Patient, Doctor):
+        for model in (
+            WhatsAppMessage, DoctorPayout, Payment, CaseMaterial, CaseItem, Appointment, Case,
+            Expense, ServiceMaterial, Service, InventoryItem, Patient, Doctor,
+        ):
             model.objects.all().delete()
         self.stdout.write("Cleared existing demo data.")
 
+    def _cash_boxes(self):
+        CashBox.objects.update_or_create(currency="USD", defaults={"opening_balance": 8000})
+        CashBox.objects.update_or_create(currency="SYP", defaults={"opening_balance": 30_000_000})
+
     def _doctors(self):
-        doctors = []
-        for name, pct in DOCTORS:
-            doctor, _ = Doctor.objects.get_or_create(name=name, defaults={"commission_percent": pct})
-            doctors.append(doctor)
-        return doctors
+        return [
+            Doctor.objects.get_or_create(name=name, defaults={"commission_percent": pct})[0]
+            for name, pct in DOCTORS
+        ]
 
     def _patients(self):
         patients = []
         for full_name, phone, history, allergy in PATIENTS:
             patient, _ = Patient.objects.get_or_create(
                 phone=phone,
-                defaults={
-                    "full_name": full_name,
-                    "medical_history": history,
-                    "allergy_warnings": allergy,
-                },
+                defaults={"full_name": full_name, "medical_history": history, "allergy_warnings": allergy},
             )
             patients.append(patient)
         return patients
@@ -149,11 +148,8 @@ class Command(BaseCommand):
             item, _ = InventoryItem.objects.get_or_create(
                 name=name,
                 defaults={
-                    "stock_quantity": stock,
-                    "unit": unit,
-                    "cost_price_usd": usd,
-                    "cost_price_syp": syp,
-                    "minimum_threshold": threshold,
+                    "stock_quantity": stock, "unit": unit,
+                    "cost_price_usd": usd, "cost_price_syp": syp, "minimum_threshold": threshold,
                 },
             )
             items[name] = item
@@ -161,16 +157,17 @@ class Command(BaseCommand):
 
     def _services(self, items):
         services = []
-        for name, usd, syp, recipe in SERVICES:
+        for name, bc_usd, bc_syp, sell_usd, sell_syp, recipe in SERVICES:
             service, created = Service.objects.get_or_create(
                 name=name,
-                defaults={"base_price_usd": usd, "base_price_syp": syp},
+                defaults={
+                    "base_cost_usd": bc_usd, "base_cost_syp": bc_syp,
+                    "selling_price_usd": sell_usd, "selling_price_syp": sell_syp,
+                },
             )
             if created:
                 for item_name, qty in recipe:
-                    ServiceMaterial.objects.create(
-                        service=service, inventory_item=items[item_name], quantity_used=qty
-                    )
+                    ServiceMaterial.objects.create(service=service, inventory_item=items[item_name], quantity_used=qty)
             services.append(service)
         return services
 
@@ -178,79 +175,124 @@ class Command(BaseCommand):
         today = timezone.localdate()
         for offset, (category, usd, syp, desc) in enumerate(EXPENSE_ROWS):
             Expense.objects.get_or_create(
-                category=category,
-                description=desc,
-                date=today - timedelta(days=offset * 4),
+                category=category, description=desc, date=today - timedelta(days=offset * 4),
                 defaults={"amount_usd": usd, "amount_syp": syp},
             )
 
-    def _checkouts(self, doctors, patients, services):
-        """Run real checkouts spread across the last ~80 days."""
-        statuses = ["PAID", "PAID", "PAID", "PARTIAL", "UNPAID"]
+    def _cases(self, doctors, patients, services):
+        scenarios = ["PAID", "PAID", "PAID", "PARTIAL", "PARTIAL", "UNPAID"]
         created = 0
-        for _ in range(35):
+        for _ in range(24):
             patient = random.choice(patients)
             doctor = random.choice(doctors)
-            chosen = random.sample(services, k=random.randint(1, 3))
-            lines = [{"service_id": s.id, "quantity": random.randint(1, 2)} for s in chosen]
+            chosen = random.sample(services, k=random.randint(1, 2))
+            item_lines = [{"service_id": s.id, "quantity": 1} for s in chosen]
 
-            list_usd = sum(Decimal(s.base_price_usd) * l["quantity"] for s, l in zip(chosen, lines))
-            list_syp = sum(Decimal(s.base_price_syp) * l["quantity"] for s, l in zip(chosen, lines))
-            status = random.choice(statuses)
-            factor = {"PAID": Decimal("1"), "PARTIAL": Decimal("0.5"), "UNPAID": Decimal("0")}[status]
+            # A case is billed in ONE currency (the two prices are alternatives).
+            currency = random.choice(["USD", "SYP"])
+            list_usd = sum(Decimal(s.selling_price_usd) for s in chosen)
+            list_syp = sum(Decimal(s.selling_price_syp) for s in chosen)
+            if currency == "USD":
+                total_usd, total_syp = list_usd, Decimal("0")
+                discount_usd, discount_syp = Decimal(random.choice([0, 0, 0, 20, 50])), Decimal("0")
+            else:
+                total_usd, total_syp = Decimal("0"), list_syp
+                discount_usd, discount_syp = Decimal("0"), Decimal(random.choice([0, 0, 0, 100000, 250000]))
 
-            serializer = CheckoutSerializer(
-                data={
-                    "patient_id": patient.id,
-                    "doctor_id": doctor.id,
-                    "services": lines,
-                    "paid_usd": str((list_usd * factor).quantize(Decimal("0.01"))),
-                    "paid_syp": str((list_syp * factor).quantize(Decimal("0.01"))),
-                    "payment_status": status,
-                    "notes": "Demo checkout.",
-                }
-            )
+            serializer = CaseCreateSerializer(data={
+                "patient_id": patient.id,
+                "doctor_id": doctor.id,
+                "items": item_lines,
+                "total_usd": str(total_usd),
+                "total_syp": str(total_syp),
+                "discount_usd": str(discount_usd),
+                "discount_syp": str(discount_syp),
+                "notes": "Demo case.",
+            })
             if not serializer.is_valid():
                 continue
             try:
-                # Stock sufficiency is enforced inside save(); skip oversells.
-                invoice = serializer.save()
+                case = serializer.save()
             except ValidationError:
                 continue
-            # Backdate the invoice for spread-out reporting.
-            days_ago = random.randint(0, 80)
-            Invoice.objects.filter(pk=invoice.pk).update(
-                created_at=timezone.now() - timedelta(days=days_ago, hours=random.randint(0, 8))
-            )
-            created += 1
-        self.stdout.write(f"Ran {created} demo checkouts.")
 
-    def _appointments(self, doctors, patients, services):
+            days_ago = random.randint(0, 80)
+            opened = timezone.now() - timedelta(days=days_ago)
+            Case.objects.filter(pk=case.pk).update(created_at=opened)
+
+            # Post dated payments according to the scenario.
+            scenario = random.choice(scenarios)
+            net_usd = case.net_total_usd
+            net_syp = case.net_total_syp
+            if scenario == "PAID":
+                self._pay(case, net_usd, net_syp, opened)
+            elif scenario == "PARTIAL":
+                self._pay(case, (net_usd / 2).quantize(Decimal("0.01")), (net_syp / 2).quantize(Decimal("0.01")), opened)
+            # UNPAID -> no payment
+            created += 1
+        self.stdout.write(f"Opened {created} demo cases.")
+
+    def _pay(self, case, amount_usd, amount_syp, when):
+        serializer = AddPaymentSerializer(data={
+            "amount_usd": str(amount_usd), "amount_syp": str(amount_syp),
+            "paid_on": when.date().isoformat(), "note": "Demo payment.",
+        })
+        if serializer.is_valid():
+            serializer.save(case)
+
+    def _appointments(self, doctors, patients):
         now = timezone.now()
         base = now.replace(hour=9, minute=0, second=0, microsecond=0)
-        for i in range(14):
+        cases = list(Case.objects.all())
+        for _ in range(14):
             day_offset = random.randint(-2, 5)
             slot = base + timedelta(days=day_offset, hours=random.randint(0, 8), minutes=random.choice([0, 30]))
             status = "SCHEDULED"
             if day_offset < 0:
                 status = random.choice(["COMPLETED", "CANCELLED"])
+            case = random.choice(cases) if cases and random.random() < 0.6 else None
             Appointment.objects.create(
-                patient=random.choice(patients),
-                doctor=random.choice(doctors),
-                service=random.choice(services),
+                patient=case.patient if case else random.choice(patients),
+                doctor=(case.doctor if case and case.doctor else random.choice(doctors)),
+                service=None,
+                case=case,
                 scheduled_at=slot,
                 status=status,
                 notes="Demo appointment.",
             )
 
+    def _payouts(self, doctors):
+        # Pay each doctor roughly half of what they've accrued.
+        summary = {row["doctor_id"]: row for row in doctor_payout_summary()}
+        for doctor in doctors:
+            row = summary.get(doctor.id)
+            if not row:
+                continue
+            pay_usd = (row["owed_usd"] / 2).quantize(Decimal("0.01"))
+            pay_syp = (row["owed_syp"] / 2).quantize(Decimal("0.01"))
+            if pay_usd <= 0 and pay_syp <= 0:
+                continue
+            serializer = PayDoctorSerializer(data={
+                "amount_usd": str(pay_usd), "amount_syp": str(pay_syp),
+                "paid_on": timezone.localdate().isoformat(), "note": "Demo payout.",
+            })
+            if serializer.is_valid():
+                serializer.save(doctor)
+
     def _whatsapp_logs(self, patients):
         types = ["CARE_PLAN", "INVOICE", "REMINDER", "CUSTOM"]
-        for i in range(10):
+        # Spread demo rows across the outbox states so the WhatsApp page's
+        # queue panel has something realistic to render.
+        states = ["DELIVERED", "DELIVERED", "SENT", "READ", "QUEUED", "FAILED"]
+        for _ in range(10):
             patient = random.choice(patients)
-            WhatsAppLog.objects.create(
-                phone=patient.phone,
+            status = random.choice(states)
+            WhatsAppMessage.objects.create(
+                phone=normalise_phone(patient.phone),
                 message_type=random.choice(types),
                 body="Demo message body.",
-                success=random.random() > 0.2,
+                status=status,
                 response_detail="Demo log entry.",
+                last_error="Demo failure." if status == "FAILED" else "",
+                sent_at=timezone.now() if status != "QUEUED" else None,
             )

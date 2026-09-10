@@ -1,4 +1,9 @@
-"""Builds the (phone, message_type, body) tuple for each notification kind."""
+"""Builds the (phone, message_type, body) tuple for each notification kind.
+
+Keeping composition separate from delivery is what lets the same text go
+out through the gateway *or* through a click-to-chat link — the fallback
+path produces exactly the message the automatic one would have sent.
+"""
 
 from rest_framework import serializers
 
@@ -10,14 +15,19 @@ def build_message(data) -> tuple[str, str, str]:
     message_type = data["message_type"]
 
     if message_type == "INVOICE":
-        return _invoice_message(data["invoice_id"])
+        return _case_message(data["invoice_id"])
 
     patient = _get_patient(data["patient_id"])
 
     if message_type == "CARE_PLAN":
+        care_plan = (data.get("care_plan") or "").strip()
+        if not care_plan:
+            raise serializers.ValidationError(
+                {"care_plan": "Add the care plan instructions before sending."}
+            )
         body = (
             f"Hello {patient.full_name}, here is your post-treatment care plan:\n\n"
-            f"{data.get('care_plan', '').strip()}"
+            f"{care_plan}"
         )
     elif message_type == "REMINDER":
         when = data.get("when", "")
@@ -27,9 +37,9 @@ def build_message(data) -> tuple[str, str, str]:
             f"on {when}. We look forward to seeing you."
         )
     else:  # CUSTOM
-        body = data.get("text", "").strip()
+        body = (data.get("text") or "").strip()
 
-    if not body:
+    if not body.strip():
         raise serializers.ValidationError({"detail": "Message body cannot be empty."})
 
     return patient.phone, message_type, body
@@ -42,19 +52,20 @@ def _get_patient(patient_id) -> Patient:
         raise serializers.ValidationError({"patient_id": "Patient does not exist."})
 
 
-def _invoice_message(invoice_id) -> tuple[str, str, str]:
-    from invoices.models import Invoice
+def _case_message(case_id) -> tuple[str, str, str]:
+    from cases.models import Case
 
     try:
-        invoice = Invoice.objects.select_related("patient").get(pk=invoice_id)
-    except Invoice.DoesNotExist:
-        raise serializers.ValidationError({"invoice_id": "Invoice does not exist."})
+        case = Case.objects.select_related("patient").get(pk=case_id)
+    except Case.DoesNotExist:
+        raise serializers.ValidationError({"invoice_id": "Case does not exist."})
 
-    patient = invoice.patient
+    patient = case.patient
     body = (
-        f"Hello {patient.full_name}, here is your invoice #{invoice.id}.\n"
-        f"Paid: {invoice.paid_usd} USD / {invoice.paid_syp} SYP.\n"
-        f"Status: {invoice.get_payment_status_display()}.\n"
+        f"Hello {patient.full_name}, here is a summary of your treatment '{case.title}'.\n"
+        f"Total: {case.net_total_usd} USD / {case.net_total_syp} SYP.\n"
+        f"Paid: {case.paid_usd} USD / {case.paid_syp} SYP.\n"
+        f"Balance: {case.balance_usd} USD / {case.balance_syp} SYP.\n"
         f"Thank you for visiting our clinic."
     )
     return patient.phone, "INVOICE", body

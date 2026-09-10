@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils.js'
 function Card({ className, ...props }) {
   return (
     <div
-      className={cn('surface-glow rounded-[1.75rem] border bg-card/95 text-card-foreground backdrop-blur-sm', className)}
+      className={cn('surface-glow min-w-0 rounded-[1.75rem] border bg-card/95 text-card-foreground backdrop-blur-sm', className)}
       {...props}
     />
   )

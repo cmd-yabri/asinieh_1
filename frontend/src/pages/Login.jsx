@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { LockKeyhole, MessageCircleHeart, ShieldCheck, Sparkles } from 'lucide-react'
 import { errorText } from '../api.js'
@@ -23,6 +24,7 @@ function FeatureCard({ icon: Icon, title, description }) {
 }
 
 export default function Login() {
+  const { t } = useTranslation()
   const { login } = useAuth()
   const navigate = useNavigate()
   const [username, setUsername] = useState('')
@@ -53,33 +55,19 @@ export default function Login() {
           <div className="relative z-10">
             <Badge className="bg-white/12 text-white">
               <Sparkles className="h-3.5 w-3.5" />
-              Beauty clinic ERP
+              {t('login.badge')}
             </Badge>
             <img src={logoInk} alt="A SINIEH" className="mt-10 w-56 rounded-[1.75rem] bg-[#f8f3e8] p-6" />
             <div className="mt-8 max-w-xl space-y-4">
-              <h1 className="font-serif text-6xl leading-none text-white">Calm control for reception, treatments, and finance.</h1>
-              <p className="text-base leading-7 text-white/74">
-                A SINIEH’s desktop workspace keeps bookings, stock, invoices, and patient communication aligned without sacrificing dual-currency clarity.
-              </p>
+              <h1 className="font-serif text-6xl leading-none text-white">{t('login.heroTitle')}</h1>
+              <p className="text-base leading-7 text-white/74">{t('login.heroDesc')}</p>
             </div>
           </div>
 
           <div className="relative z-10 grid gap-4 xl:grid-cols-3">
-            <FeatureCard
-              icon={ShieldCheck}
-              title="Role aware"
-              description="Admin and receptionist workflows stay visible only where they should be."
-            />
-            <FeatureCard
-              icon={LockKeyhole}
-              title="Local fallback"
-              description="If backend auth is unavailable, the desktop override still keeps the clinic moving."
-            />
-            <FeatureCard
-              icon={MessageCircleHeart}
-              title="Patient follow-up"
-              description="Reminders and care plans stay close to the treatment and invoice workflows."
-            />
+            <FeatureCard icon={ShieldCheck} title={t('login.roleAwareTitle')} description={t('login.roleAwareDesc')} />
+            <FeatureCard icon={LockKeyhole} title={t('login.fallbackTitle')} description={t('login.fallbackDesc')} />
+            <FeatureCard icon={MessageCircleHeart} title={t('login.followUpTitle')} description={t('login.followUpDesc')} />
           </div>
         </div>
 
@@ -88,32 +76,30 @@ export default function Login() {
             <CardContent className="p-8 sm:p-10">
               <div className="mb-8 space-y-3">
                 <Badge variant="outline" className="bg-white">
-                  Secure sign in
+                  {t('login.secureSignIn')}
                 </Badge>
-                <h2 className="font-serif text-5xl leading-none text-foreground">Welcome back</h2>
-                <p className="text-sm leading-6 text-muted-foreground">
-                  Sign in to the clinic workspace. If backend login is unavailable, usernames containing “reception” enter receptionist mode and all others enter admin mode.
-                </p>
+                <h2 className="font-serif text-5xl leading-none text-foreground">{t('login.welcomeBack')}</h2>
+                <p className="text-sm leading-6 text-muted-foreground">{t('login.signInDesc')}</p>
               </div>
 
               {error ? (
                 <Alert variant="destructive" className="mb-6">
-                  <AlertTitle>Sign-in failed</AlertTitle>
+                  <AlertTitle>{t('login.signInFailed')}</AlertTitle>
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
               ) : null}
 
               <form className="space-y-4" onSubmit={submit}>
                 <div className="space-y-2">
-                  <label className="text-sm font-semibold text-foreground/90">Username</label>
+                  <label className="text-sm font-semibold text-foreground/90">{t('login.username')}</label>
                   <Input value={username} onChange={(event) => setUsername(event.target.value)} autoFocus required />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-sm font-semibold text-foreground/90">Password</label>
+                  <label className="text-sm font-semibold text-foreground/90">{t('login.password')}</label>
                   <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required />
                 </div>
                 <Button className="w-full" disabled={busy}>
-                  {busy ? 'Signing in...' : 'Sign in'}
+                  {busy ? t('login.signingIn') : t('login.signIn')}
                 </Button>
               </form>
             </CardContent>

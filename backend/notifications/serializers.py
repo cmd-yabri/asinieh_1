@@ -1,12 +1,32 @@
 from rest_framework import serializers
 
-from .models import WhatsAppLog
+from .models import WhatsAppMessage
 
 
-class WhatsAppLogSerializer(serializers.ModelSerializer):
+class WhatsAppMessageSerializer(serializers.ModelSerializer):
+    #: The click-to-chat fallback for this exact message, so the desk can
+    #: always send it by hand when the gateway is unavailable.
+    wa_me_url = serializers.CharField(read_only=True)
+
     class Meta:
-        model = WhatsAppLog
-        fields = ["id", "phone", "message_type", "body", "success", "created_at"]
+        model = WhatsAppMessage
+        fields = [
+            "id",
+            "phone",
+            "message_type",
+            "body",
+            "status",
+            "success",
+            "attempts",
+            "last_error",
+            "wa_me_url",
+            "created_at",
+            "sent_at",
+        ]
+
+
+#: Historical name, kept for existing imports.
+WhatsAppLogSerializer = WhatsAppMessageSerializer
 
 
 class SendMessageSerializer(serializers.Serializer):

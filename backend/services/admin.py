@@ -10,6 +10,6 @@ class ServiceMaterialInline(admin.TabularInline):
 
 @admin.register(Service)
 class ServiceAdmin(admin.ModelAdmin):
-    list_display = ["name", "base_price_usd", "base_price_syp"]
+    list_display = ["name", "selling_price_usd", "selling_price_syp"]
     search_fields = ["name"]
     inlines = [ServiceMaterialInline]

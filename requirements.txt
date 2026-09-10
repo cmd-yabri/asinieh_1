@@ -7,6 +7,8 @@ psycopg[binary]==3.2.10
 httpx==0.28.1
 whitenoise==6.11.0
 waitress==3.0.2
+# Windows ships no zoneinfo database, so TIME_ZONE cannot resolve without this.
+tzdata==2026.3
 
 # Dev / test
 pytest==8.4.2

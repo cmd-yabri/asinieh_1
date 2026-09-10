@@ -1,4 +1,68 @@
 @font-face {
+  font-family: 'GE SS';
+  font-style: normal;
+  font-weight: 200;
+  font-display: swap;
+  src: url('./fonts/ge-ss/GE-SS-UltraLight.otf') format('opentype');
+}
+
+@font-face {
+  font-family: 'GE SS';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url('./fonts/ge-ss/GE-SS-Light.otf') format('opentype');
+}
+
+@font-face {
+  font-family: 'GE SS';
+  font-style: italic;
+  font-weight: 300;
+  font-display: swap;
+  src: url('./fonts/ge-ss/GE-SS-LightItalic.otf') format('opentype');
+}
+
+@font-face {
+  font-family: 'GE SS';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/ge-ss/GE-SS-Light.otf') format('opentype');
+}
+
+@font-face {
+  font-family: 'GE SS';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/ge-ss/GE-SS-Medium.otf') format('opentype');
+}
+
+@font-face {
+  font-family: 'GE SS';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/ge-ss/GE-SS-Medium.otf') format('opentype');
+}
+
+@font-face {
+  font-family: 'GE SS';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/ge-ss/GE-SS-Bold.otf') format('opentype');
+}
+
+@font-face {
+  font-family: 'GE SS';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fonts/ge-ss/GE-SS-Bold.otf') format('opentype');
+}
+
+@font-face {
   font-family: 'Cormorant Garamond';
   font-style: normal;
   font-weight: 500;
@@ -60,4 +124,64 @@
   font-weight: 800;
   font-display: swap;
   src: url('./fonts/Manrope-800.woff2') format('woff2');
+}
+
+/* --- Western digits, always ------------------------------------------
+ *
+ * GE SS is an Arabic font, and like most of them it swaps the Western
+ * digit glyphs (U+0030-0039) for Arabic-Indic ones (٠١٢٣) through the
+ * OpenType "locl" feature as soon as the page language is Arabic. That
+ * happens in the font, long after JavaScript has produced the characters,
+ * so neither Intl's numberingSystem: 'latn' nor font-feature-settings:
+ * 'locl' 0 reliably stops it — the first controls which characters exist,
+ * the second asks a font to opt out of something it treats as mandatory.
+ *
+ * Restricting a Manrope face to the digit range and putting it first in
+ * the sans stack settles it structurally instead: GE SS is never asked to
+ * render a digit, so it can never substitute one. Weights mirror the
+ * Manrope faces above so numbers keep the weight of the text around them.
+ */
+@font-face {
+  font-family: 'Clinic Digits';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/Manrope-400.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+}
+
+@font-face {
+  font-family: 'Clinic Digits';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/Manrope-500.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+}
+
+@font-face {
+  font-family: 'Clinic Digits';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/Manrope-600.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+}
+
+@font-face {
+  font-family: 'Clinic Digits';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/Manrope-700.woff2') format('woff2');
+  unicode-range: U+0030-0039;
+}
+
+@font-face {
+  font-family: 'Clinic Digits';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./fonts/Manrope-800.woff2') format('woff2');
+  unicode-range: U+0030-0039;
 }

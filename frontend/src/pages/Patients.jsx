@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import {
   FileText,
+  FolderKanban,
   Pencil,
   Search,
   TriangleAlert,
@@ -12,6 +15,7 @@ import CurrencyPair from '@/components/currency-pair.jsx'
 import EmptyState from '@/components/empty-state.jsx'
 import FormField from '@/components/form-field.jsx'
 import PageHeader from '@/components/page-header.jsx'
+import { PaymentStatusBadge } from '@/components/status-badge.jsx'
 import VipTierBadge from '@/components/vip-tier-badge.jsx'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert.jsx'
 import { Button } from '@/components/ui/button.jsx'
@@ -35,7 +39,7 @@ import {
   TableRow,
 } from '@/components/ui/table.jsx'
 import { Textarea } from '@/components/ui/textarea.jsx'
-import { formatSYP, formatUSD } from '@/lib/format.js'
+import { formatPhone, formatSYP, formatUSD } from '@/lib/format.js'
 
 const emptyForm = { full_name: '', phone: '+963', medical_history: '', allergy_warnings: '' }
 
@@ -65,6 +69,7 @@ function PatientsSkeleton() {
 }
 
 export default function Patients() {
+  const { t } = useTranslation()
   const [patients, setPatients] = useState([])
   const [search, setSearch] = useState('')
   const [form, setForm] = useState(emptyForm)
@@ -73,6 +78,8 @@ export default function Patients() {
   const [sortKey, setSortKey] = useState('name')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [patientCases, setPatientCases] = useState([])
+  const [casesLoading, setCasesLoading] = useState(false)
 
   function load(q = '') {
     setLoading(true)
@@ -98,6 +105,19 @@ export default function Patients() {
       setSelectedId(patients[0].id)
     }
   }, [patients, selectedId])
+
+  useEffect(() => {
+    if (!selectedId) {
+      setPatientCases([])
+      return
+    }
+    setCasesLoading(true)
+    api
+      .get('cases/', { params: { patient: selectedId } })
+      .then((res) => setPatientCases(res.data))
+      .catch(() => setPatientCases([]))
+      .finally(() => setCasesLoading(false))
+  }, [selectedId])
 
   async function submit(event) {
     event.preventDefault()
@@ -146,15 +166,11 @@ export default function Patients() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Patients"
-        title="Patient records"
-        description="Modernized profiles with VIP visibility, separated lifetime spend, and clear allergy emphasis for desk and treatment teams."
-      />
+      <PageHeader eyebrow={t('patients.eyebrow')} title={t('patients.title')} description={t('patients.description')} />
 
       {error ? (
         <Alert variant="destructive">
-          <AlertTitle>Patient data issue</AlertTitle>
+          <AlertTitle>{t('patients.dataIssue')}</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
@@ -164,53 +180,49 @@ export default function Patients() {
           <CardHeader className="gap-4">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
-                <CardTitle>Patient directory</CardTitle>
-                <CardDescription>Search by name or phone, then open a profile to review VIP tier and medical notes.</CardDescription>
+                <CardTitle>{t('patients.directory')}</CardTitle>
+                <CardDescription>{t('patients.directoryDesc')}</CardDescription>
               </div>
               <div className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto">
                 <div className="relative min-w-[240px]">
-                  <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
+                  <Search className="pointer-events-none absolute start-3 top-3.5 h-4 w-4 text-muted-foreground" />
                   <Input
-                    className="pl-9"
-                    placeholder="Search patient or phone"
+                    className="ps-9"
+                    placeholder={t('patients.searchPlaceholder')}
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                   />
                 </div>
                 <Select value={sortKey} onValueChange={setSortKey}>
                   <SelectTrigger className="w-full sm:w-44">
-                    <SelectValue placeholder="Sort by" />
+                    <SelectValue placeholder={t('patients.sortByName')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="name">Sort by name</SelectItem>
-                    <SelectItem value="usd">Sort by USD spend</SelectItem>
-                    <SelectItem value="syp">Sort by SYP spend</SelectItem>
+                    <SelectItem value="name">{t('patients.sortByName')}</SelectItem>
+                    <SelectItem value="usd">{t('patients.sortByUsd')}</SelectItem>
+                    <SelectItem value="syp">{t('patients.sortBySyp')}</SelectItem>
                   </SelectContent>
                 </Select>
                 <Button variant="outline" onClick={() => load(search)}>
-                  Search
+                  {t('common.search')}
                 </Button>
               </div>
             </div>
           </CardHeader>
           <CardContent>
             {!sortedPatients.length ? (
-              <EmptyState
-                icon={UserRound}
-                title="No patients found"
-                description="Create the first patient profile or widen the current search."
-              />
+              <EmptyState icon={UserRound} title={t('patients.noPatientsFound')} description={t('patients.noPatientsFoundDesc')} />
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Patient</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>VIP tier</TableHead>
-                    <TableHead>Lifetime USD</TableHead>
-                    <TableHead>Lifetime SYP</TableHead>
-                    <TableHead>Allergy notes</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead>{t('patients.colPatient')}</TableHead>
+                    <TableHead>{t('patients.colPhone')}</TableHead>
+                    <TableHead>{t('patients.colVipTier')}</TableHead>
+                    <TableHead>{t('patients.colLifetimeUsd')}</TableHead>
+                    <TableHead>{t('patients.colLifetimeSyp')}</TableHead>
+                    <TableHead>{t('patients.colAllergyNotes')}</TableHead>
+                    <TableHead className="text-end">{t('common.actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -221,7 +233,7 @@ export default function Patients() {
                       onClick={() => setSelectedId(patient.id)}
                     >
                       <TableCell className="font-semibold text-foreground">{patient.full_name}</TableCell>
-                      <TableCell>{patient.phone}</TableCell>
+                      <TableCell>{formatPhone(patient.phone)}</TableCell>
                       <TableCell>
                         <VipTierBadge tier={patient.vip_tier} />
                       </TableCell>
@@ -234,10 +246,10 @@ export default function Patients() {
                             {patient.allergy_warnings}
                           </span>
                         ) : (
-                          <span className="text-muted-foreground">None noted</span>
+                          <span className="text-muted-foreground">{t('patients.noneNoted')}</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-end">
                         <Button
                           variant="ghost"
                           size="sm"
@@ -247,7 +259,7 @@ export default function Patients() {
                           }}
                         >
                           <Pencil className="h-4 w-4" />
-                          Edit
+                          {t('common.edit')}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -261,22 +273,18 @@ export default function Patients() {
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Patient detail</CardTitle>
-              <CardDescription>Review lifetime spend, medical history, and treatment warnings before booking or checkout.</CardDescription>
+              <CardTitle>{t('patients.detail')}</CardTitle>
+              <CardDescription>{t('patients.detailDesc')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {!selectedPatient ? (
-                <EmptyState
-                  icon={FileText}
-                  title="Select a patient"
-                  description="Choose a patient from the directory to inspect their profile."
-                />
+                <EmptyState icon={FileText} title={t('patients.selectPatient')} description={t('patients.selectPatientDesc')} />
               ) : (
                 <>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h3 className="font-serif text-3xl">{selectedPatient.full_name}</h3>
-                      <p className="mt-1 text-sm text-muted-foreground">{selectedPatient.phone}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">{formatPhone(selectedPatient.phone)}</p>
                     </div>
                     <VipTierBadge tier={selectedPatient.vip_tier} />
                   </div>
@@ -285,7 +293,7 @@ export default function Patients() {
 
                   {selectedPatient.allergy_warnings ? (
                     <Alert variant="destructive">
-                      <AlertTitle>Allergy warning</AlertTitle>
+                      <AlertTitle>{t('patients.allergyWarning')}</AlertTitle>
                       <AlertDescription>{selectedPatient.allergy_warnings}</AlertDescription>
                     </Alert>
                   ) : null}
@@ -296,12 +304,39 @@ export default function Patients() {
                     <div>
                       <p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                         <WalletCards className="h-4 w-4" />
-                        Medical history
+                        {t('patients.medicalHistory')}
                       </p>
                       <p className="text-sm leading-6 text-foreground">
-                        {selectedPatient.medical_history || 'No medical history has been recorded for this patient yet.'}
+                        {selectedPatient.medical_history || t('patients.noMedicalHistory')}
                       </p>
                     </div>
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-2">
+                    <p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                      <FolderKanban className="h-4 w-4" />
+                      {t('patients.treatmentCases')}
+                    </p>
+                    {casesLoading ? (
+                      <Skeleton className="h-16 w-full rounded-xl" />
+                    ) : !patientCases.length ? (
+                      <p className="text-sm text-muted-foreground">{t('patients.noTreatmentCases')}</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {patientCases.map((c) => (
+                          <Link
+                            key={c.id}
+                            to={`/cases/${c.id}`}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-white/70 px-3 py-2 text-sm transition-colors hover:bg-accent/30"
+                          >
+                            <span className="truncate font-medium text-foreground">{c.title}</span>
+                            <PaymentStatusBadge status={c.payment_status} />
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </>
               )}
@@ -310,20 +345,20 @@ export default function Patients() {
 
           <Card>
             <CardHeader>
-              <CardTitle>{editingId ? 'Edit patient' : 'Create patient'}</CardTitle>
-              <CardDescription>Use the same record form for first-time intake and quick administrative updates.</CardDescription>
+              <CardTitle>{editingId ? t('patients.editPatient') : t('patients.createPatient')}</CardTitle>
+              <CardDescription>{t('patients.formDesc')}</CardDescription>
             </CardHeader>
             <CardContent>
               <form className="space-y-4" onSubmit={submit}>
-                <FormField label="Full name" required>
+                <FormField label={t('patients.fullName')} required>
                   <Input value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} required />
                 </FormField>
 
-                <FormField label="Phone" required hint="Keep the country code so WhatsApp reminders stay consistent.">
+                <FormField label={t('patients.phone')} required hint={t('patients.phoneHint')}>
                   <Input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} required />
                 </FormField>
 
-                <FormField label="Medical history">
+                <FormField label={t('patients.medicalHistory')}>
                   <Textarea
                     rows={4}
                     value={form.medical_history}
@@ -331,7 +366,7 @@ export default function Patients() {
                   />
                 </FormField>
 
-                <FormField label="Allergy warnings" hint="This displays prominently on booking and checkout screens.">
+                <FormField label={t('patients.allergyWarnings')} hint={t('patients.allergyHint')}>
                   <Textarea
                     rows={3}
                     value={form.allergy_warnings}
@@ -340,10 +375,10 @@ export default function Patients() {
                 </FormField>
 
                 <div className="flex flex-wrap gap-3">
-                  <Button type="submit">{editingId ? 'Save patient' : 'Add patient'}</Button>
+                  <Button type="submit">{editingId ? t('patients.savePatient') : t('patients.addPatient')}</Button>
                   {editingId ? (
                     <Button type="button" variant="outline" onClick={resetForm}>
-                      Cancel edit
+                      {t('patients.cancelEdit')}
                     </Button>
                   ) : null}
                 </div>

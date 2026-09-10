@@ -57,7 +57,9 @@ Source: "..\scripts\weekly_backup.bat"; DestDir: "{app}\scripts"; Components: se
 ; Source: "prereq\postgresql-installer.exe"; DestDir: "{tmp}"; Components: pgsetup; Flags: deleteafterinstall
 
 [Dirs]
-Name: "{app}\backups"; Components: server
+; users-modify: the pg_dump-based weekly backup task needs write access here
+; even when it runs as a non-admin user later.
+Name: "{app}\backups"; Components: server; Permissions: users-modify
 
 [Icons]
 Name: "{group}\{#AppName} Server"; Filename: "{app}\server\ClinicERP.exe"; Components: server
@@ -66,6 +68,43 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\server\ClinicERP.exe"; Compon
 ; ⚠ Change 192.168.1.100 to the Admin PC's actual LAN IP before compiling.
 Name: "{autodesktop}\{#AppName}"; Filename: "http://192.168.1.100:8000"; \
   Components: shortcut; Check: not WizardIsComponentSelected('server')
+
+[Code]
+procedure WriteClinicEnv();
+var
+  Lines: TArrayOfString;
+  EnvPath: String;
+begin
+  EnvPath := ExpandConstant('{app}\server\clinic.env');
+  SetArrayLength(Lines, 0);
+  if WizardIsComponentSelected('pgsetup') then
+  begin
+    SetArrayLength(Lines, 6);
+    // Must match the role/db created by scripts\create_db.sql (role "clinic",
+    // password "clinic", db "clinic_erp") — not the postgres superuser
+    // password ("clinicpg") used only by init_postgres.bat to run that script.
+    Lines[0] := 'CLINIC_DB_ENGINE=postgres';
+    Lines[1] := 'CLINIC_DB_NAME=clinic_erp';
+    Lines[2] := 'CLINIC_DB_USER=clinic';
+    Lines[3] := 'CLINIC_DB_PASSWORD=clinic';
+    Lines[4] := 'CLINIC_DB_HOST=localhost';
+    Lines[5] := 'CLINIC_DB_PORT=5432';
+  end;
+  // Otherwise leave DB vars unset — run_server.py defaults to SQLite,
+  // stored under %LOCALAPPDATA%\ClinicERP (single-machine, no Postgres).
+  // Always point at the standalone frontend_dist copy (not the one bundled
+  // inside the exe), so a frontend-only update can be dropped in place here
+  // without rebuilding ClinicERP.exe.
+  SetArrayLength(Lines, GetArrayLength(Lines) + 1);
+  Lines[GetArrayLength(Lines) - 1] := 'CLINIC_FRONTEND_DIST=' + ExpandConstant('{app}\server\frontend_dist');
+  SaveStringsToFile(EnvPath, Lines, False);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsComponentSelected('server') then
+    WriteClinicEnv();
+end;
 
 [Run]
 ; Silent local PostgreSQL install (uncomment if bundling the installer):

@@ -1,4 +1,6 @@
-import { Menu, ShieldCheck, ShieldUser, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { Languages, Menu, ShieldCheck, ShieldUser, Sparkles } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { NavLink, useLocation } from "react-router-dom";
 import logoCream from "../assets/logo-cream.png";
 import { useAuth } from "../AuthContext.jsx";
@@ -12,7 +14,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu.jsx";
-import { Separator } from "@/components/ui/separator.jsx";
 import {
   Sheet,
   SheetContent,
@@ -25,6 +26,7 @@ import { NAV_LINKS, getPageMeta } from "@/lib/navigation.js";
 import { cn } from "@/lib/utils.js";
 
 function NavItems({ isAdmin, onNavigate }) {
+  const { t } = useTranslation();
   return NAV_LINKS.filter((link) => !link.adminOnly || isAdmin).map((link) => {
     const Icon = link.icon;
     return (
@@ -52,7 +54,7 @@ function NavItems({ isAdmin, onNavigate }) {
             >
               <Icon className="h-4 w-4" />
             </span>
-            <span>{link.label}</span>
+            <span>{t(link.labelKey)}</span>
           </>
         )}
       </NavLink>
@@ -61,6 +63,7 @@ function NavItems({ isAdmin, onNavigate }) {
 }
 
 function Sidebar({ user, isAdmin, logout, onNavigate }) {
+  const { t } = useTranslation();
   return (
     <div className="flex h-full min-h-0 flex-col gap-6">
       <div className="rounded-[2rem] border border-white/10 bg-white/8 p-5">
@@ -69,7 +72,7 @@ function Sidebar({ user, isAdmin, logout, onNavigate }) {
 
       <nav className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-2 scroll-fade">
         <p className="sticky top-0 z-10 bg-[#163c33] px-4 pb-2 text-xs font-semibold uppercase tracking-[0.22em] text-white/44">
-          Navigation
+          {t("nav.navigation")}
         </p>
         <div className="flex flex-col gap-2 pb-1">
           <NavItems isAdmin={isAdmin} onNavigate={onNavigate} />
@@ -82,17 +85,44 @@ function Sidebar({ user, isAdmin, logout, onNavigate }) {
           className="w-full bg-white/92 text-foreground hover:bg-white "
           onClick={logout}
         >
-          Sign out
+          {t("nav.signOut")}
         </Button>
       </div>
     </div>
   );
 }
 
+function LanguageSwitcher() {
+  const { t, i18n } = useTranslation();
+  const nextLang = i18n.language === "ar" ? "en" : "ar";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="icon" title={t("layout.language")}>
+          <Languages className="h-4 w-4" />
+          <span className="sr-only">{t("layout.language")}</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>{t("layout.language")}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => i18n.changeLanguage("en")}>
+          {t("layout.english")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => i18n.changeLanguage("ar")}>
+          {t("layout.arabic")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export default function Layout({ children }) {
   const { user, isAdmin, logout } = useAuth();
+  const { t } = useTranslation();
   const location = useLocation();
-  const pageMeta = getPageMeta(location.pathname);
+  const pageMeta = getPageMeta(location.pathname, t);
+  const [navOpen, setNavOpen] = useState(false);
 
   return (
     <div className="min-h-screen">
@@ -103,30 +133,46 @@ export default function Layout({ children }) {
           </div>
         </aside>
 
-        <div className="flex min-h-screen flex-1 flex-col">
+        {/* min-w-0 is load-bearing: a flex item defaults to min-width:auto,
+            so this column refused to shrink below the intrinsic width of its
+            widest child and pushed the page to ~672px on a 390px phone. The
+            result was a sideways-scrolling layout — most obvious in Arabic,
+            where the overflow runs off the reading edge and the page looks
+            like it has slipped out of position. */}
+        <div className="flex min-h-screen min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 border-b border-border/80 bg-background/85 backdrop-blur-xl xl:rounded-[2rem] xl:border xl:shadow-sm">
             <div className="flex items-center gap-3 px-4 py-4 sm:px-6 xl:px-8">
-              <Sheet>
+              {/* Controlled so tapping a destination closes the drawer.
+                  Uncontrolled, the panel stayed open on top of the page
+                  you had just navigated to, which looked like the menu
+                  was doing nothing at all. */}
+              <Sheet open={navOpen} onOpenChange={setNavOpen}>
                 <SheetTrigger asChild>
                   <Button variant="outline" size="icon" className="xl:hidden">
                     <Menu className="h-5 w-5" />
-                    <span className="sr-only">Open navigation</span>
+                    <span className="sr-only">{t("layout.openNavigation")}</span>
                   </Button>
                 </SheetTrigger>
                 <SheetContent
-                  side="left"
-                  className="overflow-y-auto bg-[#163c33] text-white"
+                  side="start"
+                  className="flex flex-col overflow-y-auto bg-[#163c33] text-white"
                 >
                   <SheetHeader>
                     <SheetTitle className="text-white">
-                      Clinic navigation
+                      {t("layout.clinicNavigation")}
                     </SheetTitle>
                     <SheetDescription className="text-white/65">
-                      Jump between patient care, finance, and inventory
-                      workflows.
+                      {t("layout.navDrawerDesc")}
                     </SheetDescription>
                   </SheetHeader>
-                  <Sidebar user={user} isAdmin={isAdmin} logout={logout} />
+                  <div className="min-h-0 flex-1">
+                    <Sidebar
+                      user={user}
+                      isAdmin={isAdmin}
+                      logout={logout}
+                      onNavigate={() => setNavOpen(false)}
+                    />
+                  </div>
                 </SheetContent>
               </Sheet>
 
@@ -134,7 +180,7 @@ export default function Layout({ children }) {
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-primary">
                   {pageMeta.title}
                 </p>
-                <p className="mt-1 truncate text-sm text-muted-foreground">
+                <p className="mt-1 hidden truncate text-sm text-muted-foreground sm:block">
                   {pageMeta.description}
                 </p>
               </div>
@@ -142,7 +188,7 @@ export default function Layout({ children }) {
               <div className="hidden items-center gap-2 md:flex">
                 <Badge variant="outline" className="bg-white/70">
                   <Sparkles className="h-3.5 w-3.5" />
-                  Dual-currency safe
+                  {t("layout.dualCurrencySafe")}
                 </Badge>
                 <Badge variant="secondary">
                   {isAdmin ? (
@@ -150,9 +196,11 @@ export default function Layout({ children }) {
                   ) : (
                     <ShieldUser className="h-3.5 w-3.5" />
                   )}
-                  {isAdmin ? "Admin view" : "Reception desk"}
+                  {isAdmin ? t("layout.adminView") : t("layout.receptionDesk")}
                 </Badge>
               </div>
+
+              <LanguageSwitcher />
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -160,12 +208,12 @@ export default function Layout({ children }) {
                     variant="outline"
                     className="gap-3 rounded-full bg-white/85 px-3"
                   >
-                    <span className="hidden text-left sm:block">
+                    <span className="hidden text-start sm:block">
                       <span className="block text-sm font-semibold text-foreground">
                         {user.username}
                       </span>
                       <span className="block text-xs text-muted-foreground">
-                        {user.role === "ADMIN" ? "Admin" : "Receptionist"}
+                        {user.role === "ADMIN" ? t("layout.admin") : t("layout.receptionist")}
                       </span>
                     </span>
                     <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground">
@@ -175,10 +223,10 @@ export default function Layout({ children }) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuLabel>
-                    Signed in as {user.username}
+                    {t("layout.signedInAs", { name: user.username })}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={logout}>Sign out</DropdownMenuItem>
+                  <DropdownMenuItem onClick={logout}>{t("nav.signOut")}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
